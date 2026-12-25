@@ -1,0 +1,51 @@
+@host = http://localhost:5117
+
+GET {{host}}/session/ping
+
+###
+# @name create
+POST {{host}}/session/createsession
+Content-Type: application/json
+
+{ "Name": "Test session", "BuildUniqueID": 1 }
+
+###
+@sessionId = {{create.response.body.$.sessionId}}
+
+GET {{host}}/session/findsessions?buildUniqueId=1
+
+###
+# @name join
+POST {{host}}/session/{{sessionId}}/join
+
+###
+@peerId = {{join.response.body.$.PeerId}}
+
+GET {{host}}/session/{{sessionId}}/peers
+
+###
+POST {{host}}/session/{{sessionId}}/peer/{{peerId}}/offer
+Content-Type: application/json
+
+{ "Type": "offer", "Description": "test-sdp" }
+
+###
+GET {{host}}/session/{{sessionId}}/peer/{{peerId}}/offer
+
+###
+POST {{host}}/session/{{sessionId}}/peer/{{peerId}}/answer
+Content-Type: application/json
+
+{ "Type": "answer", "Description": "test-sdp" }
+
+###
+GET {{host}}/session/{{sessionId}}/peer/{{peerId}}/answer
+
+###
+POST {{host}}/session/{{sessionId}}/peer/{{peerId}}/candidate/joiner
+Content-Type: application/json
+
+{ "Candidate": "candidate:1 1 UDP 1 192.0.2.1 5000 typ host", "Mid": "0" }
+
+###
+GET {{host}}/session/{{sessionId}}/peer/{{peerId}}/candidate/joiner

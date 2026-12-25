@@ -80,3 +80,7 @@ Service/GameService/out/*
 Service/GameService/obj/*
 Service/GameService/.vs/*
 Service/GameService/.idea/*
+
+# Service tests
+Service/GameService.Tests/bin/*
+Service/GameService.Tests/obj/*

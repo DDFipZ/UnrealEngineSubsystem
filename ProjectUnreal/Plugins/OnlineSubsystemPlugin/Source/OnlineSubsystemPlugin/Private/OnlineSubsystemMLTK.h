@@ -12,6 +12,7 @@ public:
 	virtual IOnlineSessionPtr GetSessionInterface() const override;
 	virtual IOnlineFriendsPtr GetFriendsInterface() const override;
 	virtual bool Init() override;
+	virtual bool Shutdown() override;
 	virtual FString GetAppId() const override;
 	virtual FText GetOnlineServiceName() const override;
 

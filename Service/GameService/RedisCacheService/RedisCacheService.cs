@@ -1,6 +1,4 @@
-﻿
-using StackExchange.Redis;
-using StackExchange.Redis.Profiling;
+﻿using StackExchange.Redis;
 
 internal class RedisCacheService : IRedisCacheService
 {
@@ -10,68 +8,40 @@ internal class RedisCacheService : IRedisCacheService
     {
         _cache = redis.GetDatabase();
     }
-    async Task<string?> IRedisCacheService.GetAsync(string key)
+
+    public async Task SetAddAsync(string key, string value, TimeSpan expiry)
     {
-        return await _cache.StringGetAsync(key);
+        await _cache.SetAddAsync(key, value);
+        await _cache.KeyExpireAsync(key, expiry);
     }
 
-    Task<bool> IRedisCacheService.KeyExistsAsync(string key)
+    public Task SetRemoveAsync(string key, string value) => _cache.SetRemoveAsync(key, value);
+
+    public Task<RedisValue[]> SetMembersAsync(string key) => _cache.SetMembersAsync(key);
+
+    public Task StringSetAsync(string key, string value, TimeSpan expiry) =>
+        _cache.StringSetAsync(key, value, expiry);
+
+    public async Task<string?> GetAsync(string key) => await _cache.StringGetAsync(key);
+
+    public async Task HashSetAsync(string key, HashEntry[] hashFields, TimeSpan expiry)
     {
-        throw new NotImplementedException();
+        await _cache.HashSetAsync(key, hashFields);
+        await _cache.KeyExpireAsync(key, expiry);
     }
 
-    Task<bool> IRedisCacheService.RemoveAsync(string key)
+    public Task<HashEntry[]> HashGetAllAsync(string key) => _cache.HashGetAllAsync(key);
+
+    public async Task ListRightPushAsync(string key, string value, TimeSpan expiry)
     {
-        throw new NotImplementedException();
+        await _cache.ListRightPushAsync(key, value);
+        await _cache.KeyExpireAsync(key, expiry);
     }
 
-    Task IRedisCacheService.StringSet(string key, string value, TimeSpan? expiry)
-    {
-        _cache.StringSetAsync(key, value);
-        _cache.KeyExpire(key, expiry);
-        return Task.CompletedTask;
-    }
+    public Task<RedisValue[]> ListRangeAsync(string key, long start, long stop) =>
+        _cache.ListRangeAsync(key, start, stop);
 
-    public Task HashSetAsync(string key, HashEntry[] hashFields, TimeSpan? expiry = null)
-    {
-        try
-        {
-            _cache.HashSet(key, hashFields);
-            _cache.KeyExpire(key, expiry);
-            return Task.CompletedTask;
-        }
-        catch (Exception e)
-        {
-            Console.WriteLine(e);
-            return Task.FromException(e);
-        }
+    public Task<bool> KeyExistsAsync(string key) => _cache.KeyExistsAsync(key);
 
-    }
-
-    public Task<HashEntry[]> HashGetAllAsync(string key)
-    {
-        return _cache.HashGetAllAsync(key);
-
-    }
-
-    Task IRedisCacheService.SetAsync(string key, string value, TimeSpan? expiry)
-    {
-        _cache.SetAddAsync(key, value);
-        return Task.CompletedTask;
-    }
-    public RedisValue[] SetMembers(string key)
-    {
-        return _cache.SetMembers(key);
-
-    }
-    
-    public Task ListRightPushAsync(string key, string value)
-    {
-        return _cache.ListRightPushAsync(key, value);
-    }
-
-    public Task<RedisValue[]> ListRangeAsync(string key, long start, long stop)
-    {
-        return _cache.ListRangeAsync(key, start, stop);
-    }
+    public Task KeyExpireAsync(string key, TimeSpan expiry) => _cache.KeyExpireAsync(key, expiry);
 }

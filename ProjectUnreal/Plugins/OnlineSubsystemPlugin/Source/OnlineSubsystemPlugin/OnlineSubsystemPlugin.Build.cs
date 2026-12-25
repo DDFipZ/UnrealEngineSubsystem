@@ -46,6 +46,8 @@ public class OnlineSubsystemPlugin : ModuleRules
 				"Http",
 				"Json",
 				"JsonUtilities",
+				"Sockets",
+				"Networking",
 				// ... add private dependencies that you statically link with here ...	
 			}
 			);

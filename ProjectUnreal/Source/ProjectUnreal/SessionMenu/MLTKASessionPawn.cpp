@@ -43,6 +43,8 @@ void AMLTKASessionPawn::LoadSessionWidget()
 	if (PlayerController == nullptr) return;
 
 	UMLTKUSessionWidget* SessionWidget = CreateWidget<UMLTKUSessionWidget>(PlayerController, SessionWidgetClass);
+	if (SessionWidget == nullptr) return;
+
 	SessionWidget->AddToViewport();
 }
 

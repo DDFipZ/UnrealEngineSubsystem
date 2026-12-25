@@ -2,12 +2,13 @@
 
 #include "GameService.h"
 #include "Interfaces/OnlineSessionInterface.h"
+#include "UObject/StrongObjectPtr.h"
 
 class FOnlineSessionMLTK: public IOnlineSession
 {
 private:
 	class FOnlineSubsystem* Subsystem;
-	UGameService* Service;
+	TStrongObjectPtr<UGameService> Service;
 
 protected:
 	virtual FNamedOnlineSession*
@@ -80,8 +81,13 @@ public:
 
 	class FOnlineSubsystemMLTK* OnlineSubsystem;
 
+	/** Stops hosting and releases the service object. */
+	void Shutdown();
+
 public:
 	FOnlineSessionMLTK(FOnlineSubsystemMLTK* InSubsystem) :
+	Subsystem(nullptr),
+	Service(nullptr),
 	OnlineSubsystem(InSubsystem)
 	{}
 };
