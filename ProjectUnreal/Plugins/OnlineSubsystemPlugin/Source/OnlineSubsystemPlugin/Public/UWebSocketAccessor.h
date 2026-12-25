@@ -11,5 +11,8 @@ class ONLINESUBSYSTEMPLUGIN_API UWebSocketAccessor: public UObject
 public:
 	std::shared_ptr<OnlineSubsystemPluginLibraryWrapper> LibraryWrapper;
 	UWebSocketAccessor();
-	bool Init(FString SessionId, FString WebserviceUrl);
+	bool InitHost(FString SessionId, FString WebserviceUrl);
+	bool InitJoin(FString SessionId, FString WebserviceUrl, FMLTKJoinHandler OnResult);
+	void Close();
+	virtual void BeginDestroy() override;
 };

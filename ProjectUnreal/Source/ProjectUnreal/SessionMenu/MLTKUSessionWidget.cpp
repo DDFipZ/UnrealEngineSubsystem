@@ -26,10 +26,16 @@ void UMLTKUSessionWidget::OnCreateSessionClicked()
 
 void UMLTKUSessionWidget::OnFindSessionsClicked()
 {
-	// Not implemented yet
-	UE_LOG(LogTemp, Warning, TEXT("UMLTKUSessionWidget::OnFindSessionsClicked"));
+	if (!SessionIdInputBox)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("UMLTKUSessionWidget::OnFindSessionsClicked: no SessionIdInputBox bound in this widget's Blueprint"));
+		return;
+	}
+
+	FString SessionId = SessionIdInputBox->GetText().ToString().TrimStartAndEnd();
+	UE_LOG(LogTemp, Warning, TEXT("UMLTKUSessionWidget::OnFindSessionsClicked: joining session %s"), *SessionId);
 	if (UGameInstanceMLTK* instance = Cast<UGameInstanceMLTK>(GetGameInstance()))
 	{
-		instance->ConnectSession();
+		instance->ConnectSession(SessionId);
 	}
 }

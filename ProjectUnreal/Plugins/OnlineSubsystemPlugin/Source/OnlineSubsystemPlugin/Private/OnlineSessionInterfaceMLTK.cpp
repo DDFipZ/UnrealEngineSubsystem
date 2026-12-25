@@ -40,12 +40,13 @@ EOnlineSessionState::Type FOnlineSessionMLTK::GetSessionState(FName SessionName)
 bool FOnlineSessionMLTK::CreateSession(int32 HostingPlayerNum, FName SessionName,
 	const FOnlineSessionSettings& NewSessionSettings)
 {
-	if (Service)
-		Service->RemoveFromRoot();
-	Service = NewObject<UGameService>();
-	Service->AddToRoot();
-	Service->CreateSession(SessionName, "HI", NewSessionSettings);
-	TriggerOnCreateSessionCompleteDelegates(SessionName, true);
+	Shutdown();
+	Service.Reset(NewObject<UGameService>());
+	// Safe to capture this: Shutdown closes the service, which drops the callback.
+	Service->CreateSession(SessionName, NewSessionSettings, [this, SessionName](bool bSucceeded)
+	{
+		TriggerOnCreateSessionCompleteDelegates(SessionName, bSucceeded);
+	});
 	return true;
 }
 
@@ -93,11 +94,8 @@ bool FOnlineSessionMLTK::CancelMatchmaking(const FUniqueNetId& SearchingPlayerId
 
 bool FOnlineSessionMLTK::FindSessions(int32 SearchingPlayerNum, const TSharedRef<FOnlineSessionSearch>& SearchSettings)
 {
-	if (Service)
-		Service->RemoveFromRoot();
-	Service = NewObject<UGameService>();
-	Service->AddToRoot();
-	Service->HelloWorld();
+	// Still a stub. A throwaway object, so that hosting is left alone.
+	NewObject<UGameService>()->HelloWorld();
 	return false;
 }
 
@@ -234,10 +232,17 @@ bool FOnlineSessionMLTK::CreateSession(const FUniqueNetId& HostingPlayerId, FNam
 	return false;
 }
 
+void FOnlineSessionMLTK::Shutdown()
+{
+	// UObjects may already be gone during engine exit.
+	if (UObjectInitialized() && Service.IsValid())
+		Service->Close();
+	Service.Reset();
+}
+
 FOnlineSessionMLTK::~FOnlineSessionMLTK()
 {
-	if (Service)
-		Service->RemoveFromRoot();
+	Shutdown();
 }
 
 

@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.OpenApi;
+using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using System.Text.Json;
 
@@ -12,167 +12,186 @@ public class SessionController : ControllerBase
 
     private readonly ILogger<SessionController> _logger;
     private readonly IRedisCacheService _cache;
+    private readonly TimeSpan _ttl;
 
-    public SessionController(ILogger<SessionController> logger, IRedisCacheService cache)
+    public SessionController(ILogger<SessionController> logger, IRedisCacheService cache, IOptions<SessionStoreOptions> options)
     {
         _logger = logger;
         _cache = cache;
+        _ttl = TimeSpan.FromMinutes(options.Value.TtlMinutes);
     }
+
+    private static string SessionKey(string sessionId) => $"SESSION:{sessionId}";
+    private static string SessionsKey(int buildUniqueId) => $"SESSIONS:{buildUniqueId}";
+    private static string PeersKey(string sessionId) => $"PEERS:{sessionId}";
+
+    private NotFoundObjectResult SessionNotFound(string sessionId) =>
+        NotFound(new { message = "Session not found", sessionId });
 
     [HttpGet("ping")]
     public string Ping()
     {
         return "Connected!";
     }
-    
+
     [HttpPost("createsession")]
-    public SessionSettings CreateSession([FromBody] SessionSettings sessionSettings)
+    public async Task<ActionResult<SessionSettings>> CreateSession([FromBody] SessionSettings sessionSettings)
     {
+        if (string.IsNullOrWhiteSpace(sessionSettings.Name))
+            return BadRequest("Name is required");
+
         // Get IP from request
         sessionSettings.IPAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "Unknown";
-        var guid = Guid.NewGuid().ToString();
-        sessionSettings.sessionId = guid;
+        var sessionId = Guid.NewGuid().ToString();
+        sessionSettings.sessionId = sessionId;
         HashEntry[] hashEntries =
         [
-            new HashEntry("sessionId", sessionSettings.sessionId),
+            new HashEntry("sessionId", sessionId),
             new HashEntry("IPAddress", sessionSettings.IPAddress),
             new HashEntry("Name", sessionSettings.Name),
-            new HashEntry("BuildUniqueID", (RedisValue)sessionSettings.BuildUniqueID)
+            new HashEntry("BuildUniqueID", sessionSettings.BuildUniqueID)
         ];
         // Save the session as a hash in Redis
-        _cache.HashSetAsync($"SESSION:{sessionSettings.sessionId}", hashEntries);
-        
+        await _cache.HashSetAsync(SessionKey(sessionId), hashEntries, _ttl);
+
         // Adds the session to the set of sessions for the given BuildUniqueID
-        _cache.SetAsync($"SESSIONS:{sessionSettings.BuildUniqueID}", sessionSettings.sessionId);
-        
+        await _cache.SetAddAsync(SessionsKey(sessionSettings.BuildUniqueID), sessionId, _ttl);
+
         return sessionSettings;
     }
 
     [HttpGet("findsessions")]
-    public List<SessionSettings> FindSessions([FromBody] SessionSettings sessionSettings)
+    public async Task<List<SessionSettings>> FindSessions([FromQuery] int buildUniqueId)
     {
-        RedisValue[] sessionValues = _cache.SetMembers($"SESSIONS:{sessionSettings.BuildUniqueID}");
-        List <SessionSettings> sessions = new List<SessionSettings>();
-        foreach (var session in sessionValues)
+        var sessions = new List<SessionSettings>();
+        foreach (var sessionId in await _cache.SetMembersAsync(SessionsKey(buildUniqueId)))
         {
-            HashEntry[] entries = _cache.HashGetAllAsync($"SESSION:{session.ToString()}").Result;
-            SessionSettings foundSession = new SessionSettings
+            HashEntry[] entries = await _cache.HashGetAllAsync(SessionKey(sessionId.ToString()));
+            if (entries.Length == 0)
             {
-                sessionId = entries.FirstOrDefault(e => e.Name == "sessionId").Value,
-                IPAddress = entries.FirstOrDefault(e => e.Name == "IPAddress").Value,
-                Name = entries.FirstOrDefault(e => e.Name == "Name").Value,
-                BuildUniqueID = (int)entries.FirstOrDefault(e => e.Name == "BuildUniqueID").Value
-            };
-            
-            sessions.Add(foundSession);
+                // The session expired but its ID is still listed.
+                await _cache.SetRemoveAsync(SessionsKey(buildUniqueId), sessionId.ToString());
+                continue;
+            }
+
+            var fields = entries.ToDictionary(e => e.Name.ToString(), e => e.Value);
+            sessions.Add(new SessionSettings
+            {
+                sessionId = fields.GetValueOrDefault("sessionId"),
+                IPAddress = fields.GetValueOrDefault("IPAddress"),
+                Name = fields.GetValueOrDefault("Name"),
+                BuildUniqueID = (int)fields.GetValueOrDefault("BuildUniqueID")
+            });
         }
         return sessions;
     }
 
-    [HttpPost("{sessionId}/offer")]
-    public IActionResult PostOffer([FromRoute] string sessionId, [FromBody] WebRtcOffer offer)
+    [HttpPost("{sessionId}/join")]
+    public async Task<IActionResult> JoinSession([FromRoute] string sessionId)
     {
-        if (string.IsNullOrEmpty(sessionId))
-            return BadRequest("Session ID is required");
+        if (!await _cache.KeyExistsAsync(SessionKey(sessionId)))
+            return SessionNotFound(sessionId);
 
-        if (offer == null || string.IsNullOrEmpty(offer.Description))
-            return BadRequest("Offer description is required");
+        var peerId = Guid.NewGuid().ToString();
+        await _cache.SetAddAsync(PeersKey(sessionId), peerId, _ttl);
 
-        try
-        {
-            // Store the SDP offer in Redis
-            var offerKey = $"OFFER:{sessionId}";
-            var offerData = JsonSerializer.Serialize(offer);
-            _cache.SetAsync(offerKey, offerData);
-
-            _logger.LogInformation($"✅ Stored SDP offer for session {sessionId}");
-            return Ok(new { message = "Offer stored successfully", sessionId = sessionId });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError($"❌ Error storing offer: {ex.Message}");
-            return StatusCode(500, "Error storing offer");
-        }
+        _logger.LogInformation("Peer {PeerId} joined session {SessionId}", peerId, sessionId);
+        return Ok(new PeerJoinResponse { PeerId = peerId });
     }
 
-    [HttpGet("{sessionId}/offer")]
-    public IActionResult GetOffer([FromRoute] string sessionId)
+    // The host polls this while it is running, which keeps the session alive.
+    [HttpGet("{sessionId}/peers")]
+    public async Task<IActionResult> GetPeers([FromRoute] string sessionId)
     {
-        if (string.IsNullOrEmpty(sessionId))
-            return BadRequest("Session ID is required");
+        var buildUniqueId = (await _cache.HashGetAllAsync(SessionKey(sessionId)))
+            .FirstOrDefault(e => e.Name == "BuildUniqueID").Value;
+        if (buildUniqueId.IsNull)
+            return SessionNotFound(sessionId);
 
-        try
-        {
-            var offerKey = $"OFFER:{sessionId}";
-            var offerData = _cache.GetAsync(offerKey).Result;
+        await _cache.KeyExpireAsync(SessionKey(sessionId), _ttl);
+        await _cache.KeyExpireAsync(SessionsKey((int)buildUniqueId), _ttl);
+        await _cache.KeyExpireAsync(PeersKey(sessionId), _ttl);
 
-            if (string.IsNullOrEmpty(offerData))
-                return NotFound(new { message = "No offer found for this session", sessionId = sessionId });
+        var peers = (await _cache.SetMembersAsync(PeersKey(sessionId)))
+            .Where(p => !p.IsNullOrEmpty)
+            .Select(p => p.ToString())
+            .ToList();
 
-            var offer = JsonSerializer.Deserialize<WebRtcOffer>(offerData);
-            _logger.LogInformation($"✅ Retrieved SDP offer for session {sessionId}");
-            return Ok(offer);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError($"❌ Error retrieving offer: {ex.Message}");
-            return StatusCode(500, "Error retrieving offer");
-        }
+        return Ok(peers);
     }
 
-    [HttpPost("{sessionId}/candidate")]
-    public IActionResult PostCandidate([FromRoute] string sessionId, [FromBody] IceCandidate candidate)
-    {
-        if (string.IsNullOrEmpty(sessionId))
-            return BadRequest("Session ID is required");
+    [HttpPost("{sessionId}/peer/{peerId}/offer")]
+    public Task<IActionResult> PostPeerOffer([FromRoute] string sessionId, [FromRoute] string peerId, [FromBody] WebRtcOffer offer) =>
+        StoreDescription("OFFER", sessionId, peerId, offer);
 
-        if (candidate == null || string.IsNullOrEmpty(candidate.Candidate))
+    [HttpGet("{sessionId}/peer/{peerId}/offer")]
+    public Task<IActionResult> GetPeerOffer([FromRoute] string sessionId, [FromRoute] string peerId) =>
+        LoadDescription("OFFER", sessionId, peerId);
+
+    [HttpPost("{sessionId}/peer/{peerId}/answer")]
+    public Task<IActionResult> PostPeerAnswer([FromRoute] string sessionId, [FromRoute] string peerId, [FromBody] WebRtcOffer answer) =>
+        StoreDescription("ANSWER", sessionId, peerId, answer);
+
+    [HttpGet("{sessionId}/peer/{peerId}/answer")]
+    public Task<IActionResult> GetPeerAnswer([FromRoute] string sessionId, [FromRoute] string peerId) =>
+        LoadDescription("ANSWER", sessionId, peerId);
+
+    [HttpPost("{sessionId}/peer/{peerId}/candidate/{role}")]
+    public async Task<IActionResult> PostPeerCandidate([FromRoute] string sessionId, [FromRoute] string peerId, [FromRoute] string role, [FromBody] IceCandidate candidate)
+    {
+        if (role != "host" && role != "joiner")
+            return BadRequest("Role must be 'host' or 'joiner'");
+
+        if (string.IsNullOrEmpty(candidate.Candidate))
             return BadRequest("Candidate is required");
 
-        try
-        {
-            var candidatesKey = $"CANDIDATES:{sessionId}";
-            var candidateData = JsonSerializer.Serialize(candidate);
-            
-            // Add candidate to a list in Redis
-            _cache.ListRightPushAsync(candidatesKey, candidateData);
+        if (!await _cache.KeyExistsAsync(SessionKey(sessionId)))
+            return SessionNotFound(sessionId);
 
-            _logger.LogInformation($"✅ Stored ICE candidate for session {sessionId}");
-            return Ok(new { message = "Candidate stored successfully", sessionId = sessionId });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError($"❌ Error storing candidate: {ex.Message}");
-            return StatusCode(500, "Error storing candidate");
-        }
+        var candidateData = JsonSerializer.Serialize(candidate);
+        await _cache.ListRightPushAsync($"CANDIDATES:{sessionId}:{peerId}:{role}", candidateData, _ttl);
+
+        _logger.LogInformation("Stored ICE candidate for session {SessionId} peer {PeerId} role {Role}", sessionId, peerId, role);
+        return Ok(new { message = "Candidate stored successfully", sessionId, peerId, role });
     }
 
-    [HttpGet("{sessionId}/candidates")]
-    public IActionResult GetCandidates([FromRoute] string sessionId)
+    [HttpGet("{sessionId}/peer/{peerId}/candidate/{role}")]
+    public async Task<IActionResult> GetPeerCandidates([FromRoute] string sessionId, [FromRoute] string peerId, [FromRoute] string role)
     {
-        if (string.IsNullOrEmpty(sessionId))
-            return BadRequest("Session ID is required");
+        if (role != "host" && role != "joiner")
+            return BadRequest("Role must be 'host' or 'joiner'");
 
-        try
-        {
-            var candidatesKey = $"CANDIDATES:{sessionId}";
-            var candidatesList = _cache.ListRangeAsync(candidatesKey, 0, -1).Result;
+        if (!await _cache.KeyExistsAsync(SessionKey(sessionId)))
+            return SessionNotFound(sessionId);
 
-            if (candidatesList.Length == 0)
-                return NotFound(new { message = "No candidates found for this session", sessionId = sessionId });
+        var candidates = (await _cache.ListRangeAsync($"CANDIDATES:{sessionId}:{peerId}:{role}", 0, -1))
+            .Where(c => !c.IsNullOrEmpty)
+            .Select(c => JsonSerializer.Deserialize<IceCandidate>(c.ToString()))
+            .ToList();
 
-            var candidates = candidatesList
-                .Where(c => !c.IsNullOrEmpty)
-                .Select(c => JsonSerializer.Deserialize<IceCandidate>(c.ToString()))
-                .ToList();
+        return Ok(candidates);
+    }
 
-            _logger.LogInformation($"✅ Retrieved {candidates.Count} ICE candidates for session {sessionId}");
-            return Ok(candidates);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError($"❌ Error retrieving candidates: {ex.Message}");
-            return StatusCode(500, "Error retrieving candidates");
-        }
+    private async Task<IActionResult> StoreDescription(string kind, string sessionId, string peerId, WebRtcOffer description)
+    {
+        if (string.IsNullOrEmpty(description.Description))
+            return BadRequest("Description is required");
+
+        if (!await _cache.KeyExistsAsync(SessionKey(sessionId)))
+            return SessionNotFound(sessionId);
+
+        await _cache.StringSetAsync($"{kind}:{sessionId}:{peerId}", JsonSerializer.Serialize(description), _ttl);
+
+        _logger.LogInformation("Stored SDP {Kind} for session {SessionId} peer {PeerId}", kind, sessionId, peerId);
+        return Ok(new { message = "Stored successfully", sessionId, peerId });
+    }
+
+    private async Task<IActionResult> LoadDescription(string kind, string sessionId, string peerId)
+    {
+        var data = await _cache.GetAsync($"{kind}:{sessionId}:{peerId}");
+        if (string.IsNullOrEmpty(data))
+            return NotFound(new { message = "Nothing stored for this peer yet", sessionId, peerId });
+
+        return Ok(JsonSerializer.Deserialize<WebRtcOffer>(data));
     }
 }

@@ -104,6 +104,8 @@ bool UTP_WeaponComponent::AttachWeapon(AProjectUnrealCharacter* TargetCharacter)
 
 void UTP_WeaponComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	Super::EndPlay(EndPlayReason);
+
 	if (Character == nullptr)
 	{
 		return;

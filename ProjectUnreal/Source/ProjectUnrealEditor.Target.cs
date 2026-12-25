@@ -8,7 +8,7 @@ public class ProjectUnrealEditorTarget : TargetRules
 	public ProjectUnrealEditorTarget(TargetInfo Target) : base(Target)
 	{
 		Type = TargetType.Editor;
-		DefaultBuildSettings = BuildSettingsVersion.V5;
+		DefaultBuildSettings = BuildSettingsVersion.V7;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_4;
 		ExtraModuleNames.Add("ProjectUnreal");
 		RegisterModulesCreatedByRider();

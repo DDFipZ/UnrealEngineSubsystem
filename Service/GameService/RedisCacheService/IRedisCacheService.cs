@@ -2,14 +2,15 @@
 
 public interface IRedisCacheService
 {
-    Task SetAsync(string key, string value, TimeSpan? expiry = null);
-    Task StringSet(string key, string value, TimeSpan? expiry = null);
-    Task HashSetAsync(string key, HashEntry[] hashFields, TimeSpan? expiry = null);
-    Task<HashEntry[]> HashGetAllAsync(string key);
-    RedisValue[] SetMembers(string key);
+    Task SetAddAsync(string key, string value, TimeSpan expiry);
+    Task SetRemoveAsync(string key, string value);
+    Task<RedisValue[]> SetMembersAsync(string key);
+    Task StringSetAsync(string key, string value, TimeSpan expiry);
     Task<string?> GetAsync(string key);
-    Task<bool> RemoveAsync(string key);
+    Task HashSetAsync(string key, HashEntry[] hashFields, TimeSpan expiry);
+    Task<HashEntry[]> HashGetAllAsync(string key);
+    Task ListRightPushAsync(string key, string value, TimeSpan expiry);
+    Task<RedisValue[]> ListRangeAsync(string key, long start, long stop);
     Task<bool> KeyExistsAsync(string key);
-    Task ListRightPushAsync(string key, string value);
-    public Task<RedisValue[]> ListRangeAsync(string key, long start, long stop);
+    Task KeyExpireAsync(string key, TimeSpan expiry);
 }

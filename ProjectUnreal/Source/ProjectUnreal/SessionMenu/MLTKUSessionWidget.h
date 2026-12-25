@@ -5,10 +5,11 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/Button.h"
+#include "Components/EditableTextBox.h"
 #include "MLTKUSessionWidget.generated.h"
 
 /**
- * 
+ *
  */
 UCLASS()
 class PROJECTUNREAL_API UMLTKUSessionWidget : public UUserWidget
@@ -22,6 +23,11 @@ class PROJECTUNREAL_API UMLTKUSessionWidget : public UUserWidget
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
 	UButton* FindSessionsBtn;
+
+	// Session ID to join, typed by the user. Add an EditableTextBox named
+	// "SessionIdInputBox" to this widget's Blueprint to wire it up.
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional))
+	UEditableTextBox* SessionIdInputBox;
 
 	UFUNCTION()
 	void OnCreateSessionClicked();

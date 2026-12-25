@@ -1,0 +1,17 @@
+# Redis for the GameService. Run from WSL: docker compose up -d --wait
+name: gameservice
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    # Only reachable from this machine. Redis has no password here.
+    ports:
+      - "127.0.0.1:6379:6379"
+    # Sessions are short-lived, so nothing is written to disk.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5

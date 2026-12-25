@@ -19,6 +19,16 @@ bool FOnlineSubsystemMLTK::Init()
 	return true;
 }
 
+bool FOnlineSubsystemMLTK::Shutdown()
+{
+	if (SessionInterface.IsValid())
+	{
+		SessionInterface->Shutdown();
+		SessionInterface.Reset();
+	}
+	return FOnlineSubsystemImpl::Shutdown();
+}
+
 FString FOnlineSubsystemMLTK::GetAppId() const
 {
 	return "";

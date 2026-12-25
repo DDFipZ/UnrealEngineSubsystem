@@ -2,7 +2,8 @@
 
 #include "OnlineSubsystemPlugin.h"
 #include "OnlineSubsystemMLTK.h"
-#include "rtc/global.hpp"
+#include "rtc/rtc.h"
+#include "Interfaces/IPluginManager.h"
 
 #define LOCTEXT_NAMESPACE "FOnlineSubsystemPluginModule"
 IMPLEMENT_MODULE(FOnlineSubsystemPluginModule, MLTK_ONLINESUBSYSTEM)
@@ -39,10 +40,40 @@ public:
 
 FOnlineSubsystemMLTKPtr FOnlineSubsystemMLTKFactory::OnlineSubsystemMLTKSingleton = nullptr;
 
+namespace
+{
+	/** Loads datachannel.dll and what it needs by full path, so nothing on the machine's PATH is picked up instead. */
+	bool LoadDataChannelLibraries()
+	{
+		const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("OnlineSubsystemPlugin"));
+		if (!Plugin.IsValid())
+		{
+			UE_LOG_ONLINE(Error, TEXT("MLTK: the OnlineSubsystemPlugin plugin was not found."));
+			return false;
+		}
+		const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::Combine(
+			Plugin->GetBaseDir(), TEXT("Binaries/ThirdParty/OnlineSubsystemPluginLibrary/Win64")));
+		// Dependencies come first.
+		for (const TCHAR* Name : { TEXT("libcrypto-3-x64.dll"), TEXT("libssl-3-x64.dll"), TEXT("datachannel.dll") })
+		{
+			const FString Path = FPaths::Combine(Directory, Name);
+			if (FPlatformProcess::GetDllHandle(*Path) == nullptr)
+			{
+				UE_LOG_ONLINE(Error, TEXT("MLTK: could not load %s. If it is missing or tiny, run \"git lfs pull\"."), *Path);
+				return false;
+			}
+		}
+		return true;
+	}
+}
+
 void FOnlineSubsystemPluginModule::StartupModule()
 {
 	// This code will execute after your module is loaded into memory; the exact timing is specified in the .uplugin file per-module
 	FactoryMLTK = new FOnlineSubsystemMLTKFactory();
+
+	if (!LoadDataChannelLibraries())
+		return;
 
 	if (FModuleManager::Get().IsModuleLoaded("OnlineSubsystem"))
 	{
@@ -51,7 +82,7 @@ void FOnlineSubsystemPluginModule::StartupModule()
 		FOnlineSubsystemModule& OSS = FModuleManager::GetModuleChecked<FOnlineSubsystemModule>("OnlineSubsystem");
 		OSS.RegisterPlatformService(MLTK_ONLINESUBSYSTEM, FactoryMLTK);
 		UE_LOG_ONLINE(Warning, TEXT("Online subsystem registered!"));
-		rtc::InitLogger(rtc::LogLevel::Info);
+		rtcInitLogger(RTC_LOG_INFO, nullptr);
 	}
 	else
 	{

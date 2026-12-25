@@ -50,6 +50,11 @@ ProjectUnreal/SourceArt/**/*.tga
 ProjectUnreal/Binaries/*
 ProjectUnreal/Plugins/**/Binaries/*
 
+# Prebuilt third-party libraries are part of the repository (stored with Git LFS, see .gitattributes)
+!ProjectUnreal/Plugins/*/Binaries/ThirdParty/
+!ProjectUnreal/Plugins/*/Binaries/ThirdParty/**/*.dll
+!ProjectUnreal/Plugins/*/Source/ThirdParty/**/*.lib
+
 # Builds
 ProjectUnreal/Build/*
 
@@ -80,3 +85,7 @@ Service/GameService/out/*
 Service/GameService/obj/*
 Service/GameService/.vs/*
 Service/GameService/.idea/*
+
+# Service tests
+Service/GameService.Tests/bin/*
+Service/GameService.Tests/obj/*
