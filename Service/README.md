@@ -2,6 +2,10 @@ This is where the service goes.
 
 # Running locally
 
+You need Unreal Engine 5.8, installed with the Epic Games Launcher. The project refers to the engine
+as `5.8`. If Unreal asks you to pick an engine, fix the engine's registration on your PC instead,
+because picking one rewrites `ProjectUnreal.uproject`. Don't commit that change.
+
 You need the .NET 9 SDK and a Redis server on `localhost:6379`. Redis runs as a Docker container
 in WSL, see [Infra/redis](../Infra/redis/README.md).
 
