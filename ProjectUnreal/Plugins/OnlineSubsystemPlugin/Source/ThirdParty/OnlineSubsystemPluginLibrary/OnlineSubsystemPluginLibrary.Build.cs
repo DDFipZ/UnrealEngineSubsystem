@@ -16,15 +16,15 @@ public class OnlineSubsystemPluginLibrary : ModuleRules
 		{
 			// Add the import library
 			PublicAdditionalLibraries.Add(Path.Combine(ModuleDirectory, "x64", "Release", "datachannel.lib"));
-			// Copy the DLL and the OpenSSL DLLs it needs to the project's Binaries/Win64
+			// The DLL and the OpenSSL DLLs it needs ship inside the plugin, and are staged with packaged builds
 			foreach (string Dll in new[] { "datachannel.dll", "libssl-3-x64.dll", "libcrypto-3-x64.dll" })
 			{
-				RuntimeDependencies.Add("$(ProjectDir)/Binaries/Win64/" + Dll, Path.Combine(ModuleDirectory, "x64", "Release", Dll));
+				RuntimeDependencies.Add("$(PluginDir)/Binaries/ThirdParty/OnlineSubsystemPluginLibrary/Win64/" + Dll);
 			}
 			// Delay-load the DLL, so we can load it from the right place first
 			PublicDelayLoadDLLs.Add("datachannel.dll");
 
-			// Ensure that the DLL is staged along with the executable
+			// Headers
 			PublicSystemIncludePaths.Add("$(PluginDir)/Source/ThirdParty/OnlineSubsystemPluginLibrary/include");
 		}
 	}

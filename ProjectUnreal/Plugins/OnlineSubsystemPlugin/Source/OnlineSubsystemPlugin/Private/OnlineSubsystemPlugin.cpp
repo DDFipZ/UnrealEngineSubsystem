@@ -3,6 +3,7 @@
 #include "OnlineSubsystemPlugin.h"
 #include "OnlineSubsystemMLTK.h"
 #include "rtc/rtc.h"
+#include "Interfaces/IPluginManager.h"
 
 #define LOCTEXT_NAMESPACE "FOnlineSubsystemPluginModule"
 IMPLEMENT_MODULE(FOnlineSubsystemPluginModule, MLTK_ONLINESUBSYSTEM)
@@ -44,14 +45,21 @@ namespace
 	/** Loads datachannel.dll and what it needs by full path, so nothing on the machine's PATH is picked up instead. */
 	bool LoadDataChannelLibraries()
 	{
-		const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("Binaries/Win64")));
+		const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("OnlineSubsystemPlugin"));
+		if (!Plugin.IsValid())
+		{
+			UE_LOG_ONLINE(Error, TEXT("MLTK: the OnlineSubsystemPlugin plugin was not found."));
+			return false;
+		}
+		const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::Combine(
+			Plugin->GetBaseDir(), TEXT("Binaries/ThirdParty/OnlineSubsystemPluginLibrary/Win64")));
 		// Dependencies come first.
 		for (const TCHAR* Name : { TEXT("libcrypto-3-x64.dll"), TEXT("libssl-3-x64.dll"), TEXT("datachannel.dll") })
 		{
 			const FString Path = FPaths::Combine(Directory, Name);
 			if (FPlatformProcess::GetDllHandle(*Path) == nullptr)
 			{
-				UE_LOG_ONLINE(Error, TEXT("MLTK: could not load %s. Rebuild the project to copy it there."), *Path);
+				UE_LOG_ONLINE(Error, TEXT("MLTK: could not load %s. If it is missing or tiny, run \"git lfs pull\"."), *Path);
 				return false;
 			}
 		}

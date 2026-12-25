@@ -17,7 +17,7 @@ With Redis and the service running, start two copies of the game from a terminal
 
     <engine>\Engine\Binaries\Win64\UnrealEditor-Win64-DebugGame.exe <repo>\ProjectUnreal\ProjectUnreal.uproject -game -windowed -ResX=960 -ResY=540 -log
 
-In the first, open the console (`~`) and run `Host`. Its log shows `Hosting session: <id>`.
+In the first, open the console (F10 or `~`) and run `Host`. Its log shows `Hosting session: <id>`.
 In the second, run `ConnectSession <id>`. It loads the host's map.
 
 Game traffic goes over the WebRTC data channel: each side relays Unreal's UDP packets through a
@@ -49,12 +49,22 @@ The service has no authentication, so only do this on a network you trust.
 
 The tests use an in-memory store and don't need Redis.
 
-# The libdatachannel binaries
+# Third-party libraries
 
-`.gitignore` excludes `*.dll` and `*.lib`, so a fresh clone does not include libdatachannel.
-Put `datachannel.lib`, `datachannel.dll`, `libssl-3-x64.dll` and `libcrypto-3-x64.dll` in
-`ProjectUnreal/Plugins/OnlineSubsystemPlugin/Source/ThirdParty/OnlineSubsystemPluginLibrary/x64/Release/`
-before building the plugin.
+The prebuilt Win64 libraries are in the repository, stored with [Git LFS](https://git-lfs.com/).
+Git for Windows includes it. Run `git lfs install` once, before cloning. If you cloned without it,
+run `git lfs pull`.
+
+Paths are under `ProjectUnreal/Plugins/OnlineSubsystemPlugin/`:
+
+| Files | Folder |
+| --- | --- |
+| `datachannel.dll`, `libssl-3-x64.dll`, `libcrypto-3-x64.dll` | `Binaries/ThirdParty/OnlineSubsystemPluginLibrary/Win64/` |
+| `datachannel.lib` | `Source/ThirdParty/OnlineSubsystemPluginLibrary/x64/Release/` |
+
+Versions: libdatachannel 0.24.2 ([source](https://github.com/paullouisageneau/libdatachannel), MPL-2.0),
+OpenSSL 3.6.1 ([source](https://github.com/openssl/openssl), Apache-2.0).
+When updating them, replace the headers in `include/rtc/` as well.
 
 # Docker image
 

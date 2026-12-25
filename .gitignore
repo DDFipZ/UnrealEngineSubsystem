@@ -50,6 +50,11 @@ ProjectUnreal/SourceArt/**/*.tga
 ProjectUnreal/Binaries/*
 ProjectUnreal/Plugins/**/Binaries/*
 
+# Prebuilt third-party libraries are part of the repository (stored with Git LFS, see .gitattributes)
+!ProjectUnreal/Plugins/*/Binaries/ThirdParty/
+!ProjectUnreal/Plugins/*/Binaries/ThirdParty/**/*.dll
+!ProjectUnreal/Plugins/*/Source/ThirdParty/**/*.lib
+
 # Builds
 ProjectUnreal/Build/*
 
