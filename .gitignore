@@ -89,3 +89,8 @@ Service/GameService/.idea/*
 # Service tests
 Service/GameService.Tests/bin/*
 Service/GameService.Tests/obj/*
+
+# Per-user and generated IDE files
+*.DotSettings.user
+*.slnx
+*.csproj.user
